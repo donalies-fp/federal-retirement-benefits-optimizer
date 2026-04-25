@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Federal Retirement Benefits Optimizer</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #f4f7f6; padding: 20px; color: #2c3e50; }
+        .container { max-width: 600px; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin: auto; }
+        h2 { color: #1e4b3c; border-bottom: 2px solid #1e4b3c; padding-bottom: 10px; }
+        label { font-weight: bold; display: block; margin-top: 15px; }
+        input[type="number"], select { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .checkbox-label { font-weight: normal; display: flex; align-items: center; margin-top: 15px; background: #f9f9f9; padding: 10px; border-radius: 4px; border: 1px solid #ddd; cursor: pointer; }
+        .checkbox-label input { width: auto; margin-right: 10px; margin-top: 0; }
+        
+        button { background-color: #1e4b3c; color: white; padding: 12px 20px; border: none; border-radius: 4px; margin-top: 20px; cursor: pointer; width: 100%; font-size: 16px; font-weight: bold; }
+        button:hover { background-color: #143328; }
+        .print-btn { background-color: #2c3e50; margin-top: 10px; }
+        .print-btn:hover { background-color: #1a252f; }
+        
+        .result-box { background-color: #eef5f2; padding: 20px; margin-top: 20px; border-left: 5px solid #1e4b3c; display: none; border-radius: 0 4px 4px 0; }
+        .tsp-box { background-color: #e8f0fe; padding: 12px; margin-top: 15px; border-left: 5px solid #4285f4; }
+        .audit-box { background-color: #fdf6e3; padding: 12px; margin-top: 15px; border-left: 5px solid #f39c12; }
+        .pension-box { background-color: #e2f4e8; padding: 15px; border-radius: 4px; border: 1px solid #b2d8c1; margin-bottom: 15px; }
+        .csrs-alert { background-color: #fdf2f2; padding: 15px; border: 1px solid #d9534f; margin-bottom: 15px; color: #d9534f; font-weight: bold; }
+        
+        .warning { color: #d9534f; font-weight: bold; }
+        .safe { color: #2e8b57; font-weight: bold; }
+        .audit-warn { color: #d35400; font-weight: bold; }
+        .irmaa-warn { color: #8e44ad; font-weight: bold; }
+        .cola-warn { color: #c0392b; font-weight: bold; }
+
+        /* PRINT MEDIA QUERIES - This controls how it looks when saving to PDF */
+        @media print {
+            body { background-color: white; padding: 0; }
+            .container { box-shadow: none; margin: 0; padding: 0; max-width: 100%; }
+            .no-print, .checkbox-label { display: none !important; }
+            label, input, select { display: none !important; } /* Hide the input form entirely */
+            h2 { border-bottom: 2px solid #2c3e50; color: #2c3e50; }
+            .result-box { display: block !important; border: 1px solid #ddd; background-color: white !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .tsp-box, .audit-box, .pension-box, .csrs-alert { -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #ddd; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 class="no-print">FERS Benefits Optimizer</h2>
+    
+    <label for="hireYear" class="no-print">Hire Year (Federal Service Start):</label>
+    <input type="number" id="hireYear" class="no-print" placeholder="e.g., 2002" required>
+
+    <label for="birthYear" class="no-print">Birth Year:</label>
+    <input type="number" id="birthYear" class="no-print" placeholder="e.g., 1974" required>
+
+    <label for="currentAge" class="no-print">Age at Separation:</label>
+    <input type="number" id="currentAge" class="no-print" placeholder="e.g., 52" required>
+
+    <label for="yos" class="no-print">Years of Creditable Service:</label>
+    <input type="number" id="yos" class="no-print" placeholder="e.g., 22" required>
+
+    <label for="high3" class="no-print">High-3 Average Salary ($):</label>
+    <input type="number" id="high3" class="no-print" placeholder="e.g., 145000" required>
+
+    <label class="checkbox-label no-print">
+        <input type="checkbox" id="unpaidDeposit"> 
+        Unpaid Deposit/Redeposit (Seasonal or Military Time)
+    </label>
+
+    <label for="fehb" class="no-print">FEHB Enrolled for 5+ Continuous Years?</label>
+    <select id="fehb" class="no-print">
+        <option value="yes">Yes</option>
+        <option value="no">No</option>
+    </select>
+
+    <label for="employeeType" class="no-print">Employee Type:</label>
+    <select id="employeeType" class="no-print">
+        <option value="regular">Regular FERS</option>
+        <option value="special">Special Provisions (Fire/LEO/ATC)</option>
+    </select>
+
+    <button onclick="calculateRetirement()" class="no-print">Run Optimizer</button>
+
+    <div id="results" class="result-box">
+        <h2 style="display: none;" class="print-header">FERS Strategy Profile</h2>
+        <div id="csrsOutput"></div>
+        <h3 style="margin-top: 0;">Client Parameters: <span id="clientParams" style="font-weight:normal; font-size:16px;"></span></h3>
+        <p><strong>Minimum Retirement Age (MRA):</strong> <span id="mraOutput"></span></p>
+        
+        <div id="pensionMathOutput"></div>
+        <div id="colaOutput"></div>
+        <div id="irmaaOutput"></div>
+        <div id="auditOutput"></div>
+        <div id="fehbOutput"></div>
+        <div id="tspOutput" class="tsp-box"></div>
+        <br>
+        <div id="analysisOutput"></div>
+
+        <button onclick="window.print()" class="no-print print-btn">🖨️ Save to PDF / Print</button>
+    </div>
+</div>
+
+<script>
+    function calculateRetirement() {
+        // Get user inputs
+        let hireYear = parseInt(document.getElementById('hireYear').value);
+        let birthYear = parseInt(document.getElementById('birthYear').value);
+        let currentAge = parseInt(document.getElementById('currentAge').value);
+        let yos = parseInt(document.getElementById('yos').value);
+        let high3 = parseFloat(document.getElementById('high3').value);
+        let fehb = document.getElementById('fehb').value;
+        let employeeType = document.getElementById('employeeType').value;
+        let hasUnpaidDeposit = document.getElementById('unpaidDeposit').checked;
+        
+        if (!hireYear || !birthYear || !currentAge || !yos || !high3) {
+            alert("Please fill out all numeric fields.");
+            return;
+        }
+
+        document.getElementById('results').style.display = 'block';
+        document.querySelector('.print-header').style.display = 'block'; // Show title for print
+
+        // Capture inputs for the printout header
+        let empTypeLabel = employeeType === 'special' ? "Special Provisions" : "Regular FERS";
+        document.getElementById('clientParams').innerText = `Age ${currentAge} | ${yos} Years of Service | ${empTypeLabel}`;
+
+        // CSRS Gatekeeper Check
+        let csrsText = "";
+        if (hireYear <= 1983) {
+            csrsText = "<div class='csrs-alert'>🛑 SYSTEM ALERT: Client hired in or before 1983. This implies a CSRS or CSRS-Offset pension system. This optimizer is programmed strictly for FERS. Do not rely on these calculations.</div>";
+        }
+        document.getElementById('csrsOutput').innerHTML = csrsText;
+
+        // Currency Formatter
+        const formatCurrency = (num) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(num);
+
+        // Calculate MRA
+        let mra = 57; 
+        if (birthYear < 1948) mra = 55;
+        else if (birthYear >= 1953 && birthYear <= 1964) mra = 56;
+        else if (birthYear >= 1948 && birthYear <= 1952) mra = 55.5; 
+        else if (birthYear >= 1965 && birthYear <= 1969) mra = 56.5; 
+
+        document.getElementById('mraOutput').innerText = mra >= 57 ? "57" : mra + " (approx)";
+        
+        // Pension Math Logic
+        let annualPension = 0;
+        let pensionTextContext = "";
+
+        if (employeeType === "special" && ((currentAge >= 50 && yos >= 20) || yos >= 25)) {
+            let specialYos = Math.min(yos, 20);
+            let regularYos = Math.max(0, yos - 20);
+            annualPension = (high3 * 0.017 * specialYos) + (high3 * 0.010 * regularYos);
+            pensionTextContext = "Calculated using Special Provisions blended multiplier (1.7% for first 20 yrs, 1.0% thereafter).";
+        } else {
+            if (currentAge >= 62 && yos >= 20) {
+                annualPension = high3 * 0.011 * yos;
+                pensionTextContext = "Calculated using the 1.1% bonus multiplier (Age 62+ with 20+ YOS).";
+            } else {
+                annualPension = high3 * 0.010 * yos;
+                pensionTextContext = "Calculated using the standard 1.0% multiplier.";
+            }
+        }
+
+        let monthlyPension = annualPension / 12;
+
+        document.getElementById('pensionMathOutput').innerHTML = `
+            <div class='pension-box'>
+                <h4 style='margin-top:0; color: #1e4b3c;'>💰 Estimated Gross Pension (Unreduced)</h4>
+                <p style='font-size: 1.3em; margin: 5px 0; color: #1e4b3c;'><strong>${formatCurrency(annualPension)} / year</strong></p>
+                <p style='font-size: 1.1em; margin: 0; color: #2c3e50;'>${formatCurrency(monthlyPension)} / month</p>
+                <p style='font-size: 0.85em; color: #555; margin-top: 8px;'><em>${pensionTextContext} (Note: MRA+10 penalties or survivor benefit reductions not factored).</em></p>
+            </div>
+        `;
+
+        // COLA Dead Zone Logic
+        let colaText = "";
+        if (employeeType === "regular" && currentAge < 62) {
+            let yearsToCola = 62 - currentAge;
+            colaText = "<div class='audit-box' style='border-left-color: #c0392b;'><span class='cola-warn'>📉 COLA Dead Zone:</span> Client is a Regular FERS retiring under age 62. Their pension will <strong>NOT</strong> receive Cost of Living Adjustments (COLAs) for " + yearsToCola + " years. Account for inflation decay in the financial plan.</div>";
+        }
+        document.getElementById('colaOutput').innerHTML = colaText;
+
+        // IRMAA Check
+        let irmaaText = "";
+        if (high3 >= 103000) {
+            irmaaText = "<div class='audit-box' style='border-left-color: #8e44ad;'><span class='irmaa-warn'>📈 IRMAA Watchlist:</span> High-earner status detected. At age 65, FERS pension + Social Security + TSP distributions may trigger Medicare Part B & D IRMAA surcharges. Initiate Roth conversion strategy discussions.</div>";
+        }
+        document.getElementById('irmaaOutput').innerHTML = irmaaText;
+
+        // Audit Check
+        let auditText = "";
+        if (hasUnpaidDeposit) {
+            auditText = "<div class='audit-box'><span class='audit-warn'>⚠️ Creditable Service Audit Required:</span> Client indicated potential unpaid military or seasonal time. A deposit/redeposit must be formally requested and paid prior to separation.</div>";
+        }
+        document.getElementById('auditOutput').innerHTML = auditText;
+
+        // FEHB Check
+        let fehbText = "";
+        if (fehb === "no") {
+            fehbText = "<div style='margin-top:15px;'><span class='warning'>🚨 FEHB ALERT: Client does not meet the 5-year continuous enrollment rule. They will permanently lose federal healthcare in retirement.</span></div>";
+        } else {
+            fehbText = "<div style='margin-top:15px;'>🏥 <strong>FEHB:</strong> Client meets 5-year rule to carry insurance into retirement (if pension type allows).</div>";
+        }
+        document.getElementById('fehbOutput').innerHTML = fehbText;
+
+        // TSP Penalty Logic
+        let tspText = "";
+        if (employeeType === "special") {
+            if (currentAge >= 50 || yos >= 25) {
+                tspText = "<span class='safe'>🏦 TSP Liquidity (SECURE 2.0):</span> Client meets Special Provision exception (Age 50 or 25 YOS). Penalty-free TSP access immediately upon separation.";
+            } else {
+                tspText = "<span class='warning'>⚠️ TSP Liquidity Trap:</span> Separating before age 50 without 25 YOS. Standard withdrawals subject to 10% IRS penalty. Explore 72(t) SEPP strategy.";
+            }
+        } else {
+            if (currentAge >= 55) {
+                tspText = "<span class='safe'>🏦 TSP Liquidity (Rule of 55):</span> Separating in or after the year they turn 55. Penalty-free TSP access.";
+            } else {
+                tspText = "<span class='warning'>⚠️ TSP Liquidity Trap:</span> Separating before the year they turn 55. Standard withdrawals subject to 10% IRS penalty. Explore 72(t) SEPP strategy.";
+            }
+        }
+        document.getElementById('tspOutput').innerHTML = tspText;
+
+        let analysis = "";
+
+        // SPECIAL PROVISIONS LOGIC
+        if (employeeType === "special") {
+            if ((currentAge >= 50 && yos >= 20) || yos >= 25) {
+                analysis += "🚒 <strong>Special Provision Immediate:</strong> Eligible for unreduced immediate retirement.<br><br>";
+                if (currentAge < 62) {
+                    analysis += "💵 <strong>FERS Supplement:</strong> Eligible to receive the Special Retirement Supplement immediately until age 62.<br><br>";
+                }
+            } else {
+                analysis += "❌ <strong>Special Provision Warning:</strong> Has not met strict 50+20 or 25 YOS rules for Special Provisions. Defaulting to Regular FERS rules below:<br><br>";
+                employeeType = "regular"; 
+            }
+        }
+
+        // REGULAR FERS LOGIC
+        if (employeeType === "regular") {
+            let fullImmediate = false;
+            
+            if ((currentAge >= mra && yos >= 30) || (currentAge >= 60 && yos >= 20) || (currentAge >= 62 && yos >= 5)) {
+                analysis += "🌟 <strong>Full Immediate Retirement:</strong> Eligible for an unreduced FERS pension immediately.<br><br>";
+                fullImmediate = true;
+                
+                if (currentAge < 62 && ((currentAge >= mra && yos >= 30) || (currentAge >= 60 && yos >= 20))) {
+                    analysis += "💵 <strong>FERS Supplement:</strong> Eligible to receive the Special Retirement Supplement until age 62.<br><br>";
+                }
+            }
+
+            if (!fullImmediate && currentAge >= mra && yos >= 10 && yos < 30 && currentAge < 60) {
+                analysis += "⚖️ <strong>MRA+10 Retirement:</strong> Eligible. Take an immediate pension (with a permanent age penalty), OR choose a 'Postponed' retirement. (Note: No FERS Supplement).<br><br>";
+            }
+
+            if (!fullImmediate && ((currentAge >= 50 && yos >= 20) || (yos >= 25))) {
+                analysis += "🚪 <strong>VERA/DSR (Early Out):</strong> Eligible to accept VERA or DSR. No age penalty applies.<br><br>";
+                if (currentAge < mra) {
+                    analysis += "⚠️ <strong>VERA Supplement Note:</strong> The FERS Supplement will NOT start immediately. It kicks in once they reach their MRA.<br><br>";
+                } else if (currentAge >= mra && currentAge < 62) {
+                    analysis += "💵 <strong>FERS Supplement:</strong> Eligible to receive the Special Retirement Supplement until age 62.<br><br>";
+                }
+            }
+
+            if (currentAge < mra && yos >= 5 && yos < 20) {
+                analysis += "⏳ <strong>Deferred Retirement:</strong> Eligible for a deferred pension at age 62 (or MRA with 10+ YOS). <span class='warning'>WARNING: FEHB is permanently forfeited.</span><br><br>";
+            }
+        }
+
+        document.getElementById('analysisOutput').innerHTML = analysis;
+    }
+</script>
+
+</body>
+</html>
